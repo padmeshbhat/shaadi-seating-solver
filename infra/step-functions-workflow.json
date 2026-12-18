@@ -1,0 +1,65 @@
+{
+  "Comment": "Shaadi Seating Solver: Validate -> 3 Parallel Solvers -> Rank & Save to DynamoDB",
+  "QueryLanguage": "JSONPath",
+  "StartAt": "ValidateFeasibility",
+  "States": {
+    "ValidateFeasibility": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:ap-southeast-2:YOUR_ACCOUNT_ID:function:shaadi-validate",
+      "Next": "CheckFeasibility"
+    },
+    "CheckFeasibility": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.feasibility.feasible",
+          "BooleanEquals": true,
+          "Next": "RunParallelStrategies"
+        }
+      ],
+      "Default": "InfeasibleWedding"
+    },
+    "InfeasibleWedding": {
+      "Type": "Pass",
+      "Parameters": {
+        "feasible": false,
+        "weddingId.$": "$.weddingId",
+        "errors.$": "$.feasibility.errors",
+        "summary.$": "$.feasibility.summary"
+      },
+      "End": true
+    },
+    "RunParallelStrategies": {
+      "Type": "Map",
+      "ItemsPath": "$.strategies",
+      "MaxConcurrency": 3,
+      "ItemSelector": {
+        "strategy.$": "$$.Map.Item.Value",
+        "tables.$": "$.tables",
+        "groups.$": "$.groups",
+        "previousAssignments.$": "$.previousAssignments",
+        "movePenaltyPerGuest.$": "$.movePenaltyPerGuest"
+      },
+      "ItemProcessor": {
+        "ProcessorConfig": {
+          "Mode": "INLINE"
+        },
+        "StartAt": "SolveWorker",
+        "States": {
+          "SolveWorker": {
+            "Type": "Task",
+            "Resource": "arn:aws:lambda:ap-southeast-2:YOUR_ACCOUNT_ID:function:shaadi-solve-worker",
+            "End": true
+          }
+        }
+      },
+      "ResultPath": "$.candidates",
+      "Next": "RankAndSavePlan"
+    },
+    "RankAndSavePlan": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:ap-southeast-2:YOUR_ACCOUNT_ID:function:shaadi-rank-and-save",
+      "End": true
+    }
+  }
+}
